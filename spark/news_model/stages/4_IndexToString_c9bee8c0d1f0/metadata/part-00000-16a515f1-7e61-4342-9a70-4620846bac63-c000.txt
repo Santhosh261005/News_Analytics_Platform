@@ -1,0 +1,1 @@
+{"class":"org.apache.spark.ml.feature.IndexToString","timestamp":1777361724211,"sparkVersion":"4.1.1","uid":"IndexToString_c9bee8c0d1f0","paramMap":{"inputCol":"prediction_index","labels":["business","general","politics","sports","tech"],"outputCol":"predicted_label"},"defaultParamMap":{"outputCol":"IndexToString_c9bee8c0d1f0__output"}}

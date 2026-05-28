@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time News Analytics</title>
+    <!-- Simple CDN inclusions for Chart.js and TailwindCSS for clean, quick styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 font-sans text-gray-800">
+
+    <div class="max-w-6xl mx-auto p-6 mt-8">
+        <!-- Header -->
+        <header class="mb-8 text-center bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+            <h1 class="text-3xl font-bold text-indigo-700 mb-2">Real-Time News Analytics Dashboard</h1>
+            <p class="text-gray-500">Processing live news streams with Kafka & PySpark</p>
+            <div id="statusIndicator" class="mt-4 text-sm font-semibold text-yellow-600 bg-yellow-100 inline-block px-3 py-1 rounded-full">
+                Connecting to backend...
+            </div>
+        </header>
+
+        <!-- Top Metrics Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <!-- Total Articles -->
+            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 text-center flex flex-col justify-center items-center">
+                <h2 class="text-xl font-semibold text-gray-600">News Articles Analyzed</h2>
+                <p class="text-sm text-gray-400 mb-2">(Latest 30s Window)</p>
+                <div id="totalArticles" class="text-5xl font-bold text-indigo-600">0</div>
+            </div>
+
+            <!-- Trending Category -->
+            <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 text-center flex flex-col justify-center items-center">
+                <h2 class="text-xl font-semibold text-gray-600 mb-2">Trending Category</h2>
+                <div id="trendingCat" class="text-3xl font-bold text-emerald-600 uppercase tracking-widest p-2 bg-emerald-50 rounded w-full">
+                    -
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart Section -->
+        <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-8">
+            <h2 class="text-xl font-semibold text-gray-600 mb-4 text-center">Category Distribution</h2>
+            <div class="relative h-[400px] w-full flex justify-center">
+                <!-- Canvas for Chart.js -->
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Recent News Feed Section -->
+        <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+            <h2 class="text-xl font-semibold text-gray-600 mb-4 flex items-center gap-2">
+                <span class="relative flex h-3 w-3">
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                </span>
+                Live News Feed (India)
+            </h2>
+            <div id="newsFeed" class="space-y-4 max-h-[500px] overflow-y-auto pr-2">
+                <!-- News items injected here via JS -->
+                <p class="text-gray-400 text-sm italic">Waiting for news articles...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        // API Configuration
+        const API_URL = 'http://localhost:5000/api/analytics';
+        const REFRESH_RATE_MS = 5000; // Poll every 5 seconds
+
+        // Initialize Chart.js configuration
+        const ctx = document.getElementById('categoryChart').getContext('2d');
+        let categoryChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Article Count',
+                    data: [],
+                    backgroundColor: [
+                        'rgba(59, 130, 246, 0.7)',  // blue (sports)
+                        'rgba(16, 185, 129, 0.7)', // emerald (tech)
+                        'rgba(245, 158, 11, 0.7)', // amber (politics)
+                        'rgba(139, 92, 246, 0.7)', // violet (business)
+                        'rgba(100, 116, 139, 0.7)' // slate (general)
+                    ],
+                    borderColor: [
+                        'rgb(59, 130, 246)',
+                        'rgb(16, 185, 129)',
+                        'rgb(245, 158, 11)',
+                        'rgb(139, 92, 246)',
+                        'rgb(100, 116, 139)'
+                    ],
+                    borderWidth: 1,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            precision: 0 // Integer counts only
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                animation: {
+                    duration: 500 // smooth transition on updates
+                }
+            }
+        });
+
+        // Function to fetch data and update UI
+        async function fetchAnalytics() {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error('Network response was not ok');
+                
+                const data = await response.json();
+                
+                // Update Network Status Indicator
+                const statusEl = document.getElementById('statusIndicator');
+                if (data.status === 'success') {
+                    statusEl.textContent = `🟢 Connected | Last Batch ID: ${data.batch_id}`;
+                    statusEl.className = "mt-4 text-sm font-semibold text-emerald-700 bg-emerald-100 inline-block px-3 py-1 rounded-full";
+                } else {
+                    statusEl.textContent = `⏳ ${data.message}`;
+                    statusEl.className = "mt-4 text-sm font-semibold text-yellow-600 bg-yellow-100 inline-block px-3 py-1 rounded-full";
+                    return; // Skip updating chart if no data yet
+                }
+
+                // Update Metrics
+                document.getElementById('totalArticles').textContent = data.total_articles;
+                document.getElementById('trendingCat').textContent = data.trending_category !== "None" ? data.trending_category : "-";
+
+                // Prepare Data for Chart
+                const categories = Object.keys(data.category_counts);
+                const counts = Object.values(data.category_counts);
+
+                // Update Chart
+                categoryChart.data.labels = categories;
+                categoryChart.data.datasets[0].data = counts;
+                categoryChart.update();
+
+                // Update Recent News Feed
+                const newsFeedEl = document.getElementById('newsFeed');
+                if (data.recent_news && data.recent_news.length > 0) {
+                    newsFeedEl.innerHTML = ''; // Clear old items
+                    data.recent_news.forEach(news => {
+                        const newsItem = document.createElement('div');
+                        newsItem.className = "p-4 border border-gray-100 bg-gray-50 rounded-md hover:bg-indigo-50 transition-colors";
+                        
+                        // Badge color logic
+                        let badgeColor = "bg-gray-200 text-gray-700";
+                        if (news.category === "sports") badgeColor = "bg-blue-100 text-blue-700";
+                        if (news.category === "tech") badgeColor = "bg-emerald-100 text-emerald-700";
+                        if (news.category === "politics") badgeColor = "bg-amber-100 text-amber-700";
+                        if (news.category === "business") badgeColor = "bg-violet-100 text-violet-700";
+                        if (news.category === "general") badgeColor = "bg-slate-200 text-slate-700";
+
+                        newsItem.innerHTML = `
+                            <div class="flex justify-between items-start mb-1">
+                                <h3 class="font-bold text-gray-800 text-md leading-tight">${news.title || "No Title"}</h3>
+                                <span class="text-xs px-2 py-1 rounded-full uppercase tracking-wider font-semibold ${badgeColor} shrink-0 ml-2">
+                                    ${news.category}
+                                </span>
+                            </div>
+                            <div class="flex justify-between items-center mt-2 text-xs text-gray-500">
+                                <span class="font-medium text-indigo-600">${news.source || "Unknown Source"}</span>
+                                <span>${news.time}</span>
+                            </div>
+                        `;
+                        newsFeedEl.appendChild(newsItem);
+                    });
+                }
+
+            } catch (error) {
+                console.error("Error fetching analytics:", error);
+                const statusEl = document.getElementById('statusIndicator');
+                statusEl.textContent = '🔴 Backend Disconnected';
+                statusEl.className = "mt-4 text-sm font-semibold text-red-700 bg-red-100 inline-block px-3 py-1 rounded-full";
+            }
+        }
+
+        // Start Polling Loop
+        setInterval(fetchAnalytics, REFRESH_RATE_MS);
+        
+        // Initial Fetch
+        fetchAnalytics();
+    </script>
+</body>
+</html>
